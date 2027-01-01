@@ -13,8 +13,8 @@ their availability. They perform no document processing. Phase 2 has not started
 relative to the repository root. It is a local-only build without hosted
 Supabase configuration. It is debug-signed and unsuitable for distribution.
 
-- `flutter build apk --debug --no-pub` succeeded, including a second incremental build.
-- Size 146,486,713 bytes. SHA-256 `537f5376107279a1a2b29bfa331a4155fec035fe43b590bd22a2f15438034c3c`.
+- `flutter build apk --debug --no-pub` succeeded, including a rebuild after the startup theme fix.
+- Size 146,486,713 bytes. SHA-256 `eef2433fa336c89441be6077dc611832c02aac62b74d75d3b0f8d0da2e6eb495`.
 - `apksigner verify -v` passed with one signer, APK signature scheme v2.
 - `aapt dump badging` confirmed package `app.notesy.notesy`, version 0.1.0+1,
   activity `app.notesy.notesy.MainActivity`, minimum API 24, compile and target
@@ -42,14 +42,14 @@ longer listed as supported.
 ## Automated results
 
 - `flutter analyze --no-pub` passed with no issues.
-- `flutter test --no-pub -r expanded` passed all 12 tests.
+- `flutter test --no-pub -r expanded` passed all 13 tests.
   - Five SQLite tests use real files and native SQLite on Linux. They cover
     schema version and integrity, defaults, persistence on reopen, owner
     isolation, CRUD, duplicate normalization, invalid changes, preservation
     after failed edits and deletion after reopen.
-  - Four widget tests cover onboarding, all five tabs, the full subject
+  - Five widget tests cover onboarding, all five tabs, the full subject
     lifecycle, search, clearing filters, duplicate feedback, deletion
-    cancellation, dark theme, long strings, 200% text scaling, 320×568,
+    cancellation, dark theme on the first Home frame, long strings, 200% text scaling, 320×568,
     720×360 and 1024×768 layouts and a closed-database retry state.
   - Three configuration and error tests cover local-only startup, malformed
     account settings and safe error messages.
@@ -72,3 +72,46 @@ No hosted Supabase URL or publishable key was configured. Auto-confirm was
 enabled only on the disposable service. Hosted email delivery, confirmation
 links, hosted project policy and Android-side account session persistence
 remain unverified. See [the configuration guide](docs/AUTH.md).
+
+## Android device checks
+
+Installed the verified debug APK with ADB on an Android 9 (API 28) x86_64
+emulator at 360×720. Checks through duplicate prevention used the first build.
+The update and deletion checks used the rebuilt APK above. These [Android screenshots](docs/android/) came from
+the running APK. The device profile and subject were created through the UI.
+
+| Check | Observed result |
+| --- | --- |
+| First run | Created a profile. [Home](docs/android/home.png) showed zero subjects and [Subjects](docs/android/subjects.png) offered the add button. See the input timeout below. |
+| Navigation | Opened Home, Subjects, [AI Search](docs/android/ai-search.png), [Inbox](docs/android/inbox.png) and Settings. Each showed the expected page and selected tab. |
+| Create and edit | Added [Math](docs/android/created.png), opened it, renamed it to [Maths](docs/android/edited.png) and saw the new name on the detail page. |
+| Search | Entering `z` showed [no matches](docs/android/no-results.png). Cleared the field and entered `ath` to find [Maths](docs/android/match.png). |
+| Theme | Selected [Light](docs/android/light.png), then [Dark](docs/android/dark.png). The Settings selection and colors changed. Home also adopted the dark palette. |
+| Persistence | [Before stopping](docs/android/before-stop.png), Home had one subject. Ran `adb shell am force-stop app.notesy.notesy`, verified the PID was gone and relaunched MainActivity. [Home in the new process](docs/android/after-restart.png) restored the profile, Maths and Dark. |
+| On-device SQLite | Queried `databases/notesy.db` with Android sqlite3 in query-only mode after restart. Integrity check returned `ok`, schema version was 1, the profile used `dark`, and the one subject had name `Maths` and normalized name `maths`. |
+| Duplicate prevention | Tried adding `maths` while `Maths` existed. [Inline feedback](docs/android/duplicate.png) explained the conflict. The same query returned one unchanged subject and a clean integrity check. |
+| In-place update | Installed the rebuilt APK from `69244f7` with `adb install -r -t`. The [first captured Home](docs/android/after-update.png) showed Maths in dark mode, with the same data on disk. |
+| Delete on the rebuilt APK | Opened Maths from Home and [confirmed removal](docs/android/confirm-delete.png). [Home](docs/android/deleted.png) showed zero subjects and the add button. SQLite returned zero subjects, the dark profile and integrity result `ok`. |
+
+### Startup and remaining checks
+
+The first APK (SHA-256 `537f5376107279a1a2b29bfa331a4155fec035fe43b590bd22a2f15438034c3c`)
+briefly drew Home in light mode before applying the saved dark preference.
+A regression test failed on the first Home frame with light instead of dark.
+Starting a fresh MaterialApp when loading completes now applies the preference
+on that frame and retains animated changes in Settings. The new test passed.
+The loading indicator still follows the system theme while preferences load.
+
+This emulator used software CPU emulation without KVM. Android logged launch
+timeouts and reported 128 seconds to first display on the initial launch and
+65 seconds on the force-stop restart. The updated build took 118 seconds.
+During onboarding Android reported one
+input-dispatch ANR. Selecting Wait allowed the same process to continue.
+No further Notesy ANRs or Flutter exceptions appeared in the captured logs.
+The captured main thread was in Android's message loop. System UI and Dialer
+also timed out on this emulator. The cause remains unresolved. Repeat cold
+launch and rapid keyboard input on an accelerated emulator or a physical
+device before signing off on responsiveness.
+
+Phase 2 remains on hold. Hosted Supabase and Android account checks still
+need a development project as described above.
