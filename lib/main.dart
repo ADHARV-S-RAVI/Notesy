@@ -92,6 +92,8 @@ class _ScopeState extends State<_Scope> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) => MaterialApp(
+      // Start with the stored theme instead of animating from the loading screen.
+      key: ValueKey(model.ready),
       title: 'Notesy',
       debugShowCheckedModeBanner: false,
       theme: theme(Brightness.light),

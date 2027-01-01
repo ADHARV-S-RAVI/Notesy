@@ -99,6 +99,16 @@ void main() {
       expect((await repo.subjects()).length, 2);
     },
   );
+  testWidgets('first Home frame uses the saved dark theme', (t) async {
+    await Library(db, 'device').saveProfile('Guest', 'dark');
+    await t.pumpWidget(Notesy(db: db));
+    final home = find.text('My library');
+    await t.pump();
+    expect(home, findsOneWidget);
+    expect(Theme.of(t.element(home)).brightness, Brightness.dark);
+    await t.pumpAndSettle();
+  });
+
   testWidgets('small display, long text, landscape, tablet and dark theme', (
     t,
   ) async {
